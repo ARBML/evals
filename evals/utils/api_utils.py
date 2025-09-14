@@ -5,6 +5,9 @@ import logging
 
 import backoff
 import openai
+from openai import OpenAI
+
+client = OpenAI()
 
 
 def generate_dummy_chat_completion():
@@ -45,11 +48,11 @@ def generate_dummy_completion():
 @backoff.on_exception(
     wait_gen=backoff.expo,
     exception=(
-        openai.error.ServiceUnavailableError,
-        openai.error.APIError,
-        openai.error.RateLimitError,
-        openai.error.APIConnectionError,
-        openai.error.Timeout,
+        openai.AuthenticationError,
+        openai.APIError,
+        openai.RateLimitError,
+        openai.APIConnectionError,
+        openai.APITimeoutError,
     ),
     max_value=60,
     factor=1.5,
@@ -62,21 +65,21 @@ def openai_completion_create_retrying(*args, **kwargs):
     if kwargs["model"] == "dummy-completion":
         return generate_dummy_completion()
 
-    result = openai.Completion.create(*args, **kwargs)
+    result = client.completions.create(*args, **kwargs)
     if "error" in result:
         logging.warning(result)
-        raise openai.error.APIError(result["error"])
+        raise openai.APIError(result.error)
     return result
 
 
 @backoff.on_exception(
     wait_gen=backoff.expo,
     exception=(
-        openai.error.ServiceUnavailableError,
-        openai.error.APIError,
-        openai.error.RateLimitError,
-        openai.error.APIConnectionError,
-        openai.error.Timeout,
+        openai.AuthenticationError,
+        openai.APIError,
+        openai.RateLimitError,
+        openai.APIConnectionError,
+        openai.APITimeoutError,
     ),
     max_value=60,
     factor=1.5,
@@ -89,8 +92,8 @@ def openai_chat_completion_create_retrying(*args, **kwargs):
     if kwargs["model"] == "dummy-chat":
         return generate_dummy_chat_completion()
 
-    result = openai.ChatCompletion.create(*args, **kwargs)
+    result = client.chat.completions.create(*args, **kwargs)
     if "error" in result:
         logging.warning(result)
-        raise openai.error.APIError(result["error"])
+        raise openai.APIError(result.error)
     return result
