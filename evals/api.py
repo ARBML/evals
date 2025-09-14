@@ -27,7 +27,7 @@ logger = logging.getLogger(__name__)
 #https://github.com/openai/openai-cookbook/blob/main/examples/How_to_count_tokens_with_tiktoken.ipynb
 def get_max_tokens(
     prompt: Union[OpenAICreatePrompt, OpenAICreateChatPrompt, Prompt],
-    model_spec: ModelSpec
+    model_name: str
 ) -> int:
     """
     Get the best max_tokens param
@@ -44,26 +44,43 @@ def get_max_tokens(
     =======
     returns the max tokens to be passed to openai.ChatCompletion.create
     """
-    model_max_tokens = -1
-    model_name =  model_spec.name
-    encoding = tiktoken.encoding_for_model(model_name)
-    if model_name == "gpt-3.5-turbo":
-        print("Warning: gpt-3.5-turbo may change. Returning num tokens for gpt-3.5-turbo-0301.")
-        model_name ="gpt-3.5-turbo-0301"
-    elif model_name == "gpt-4":
-        print("Warning: gpt-4 may change. Returning num tokens for gpt-4-0314.")
-        model_name = "gpt-4-0314"
-
-    if model_name == "gpt-3.5-turbo-0301":
-        tokens_per_message = 4  # every message follows <|start|>{role/name}\n{content}<|end|>\n
-        tokens_per_name = -1  # if there's a name, the role is omitted
-        model_max_tokens = 4096
-    elif model_name == "gpt-4-0314":
+    # model_name =  model_spec.name
+    try:
+        encoding = tiktoken.encoding_for_model(model_name)
+    except KeyError:
+        print("Warning: model not found. Using o200k_base encoding.")
+        encoding = tiktoken.get_encoding("o200k_base")    
+    if model_name in {
+        "gpt-3.5-turbo-0125",
+        "gpt-4-0314",
+        "gpt-4-32k-0314",
+        "gpt-4-0613",
+        "gpt-4-32k-0613",
+        "gpt-4o-mini-2024-07-18",
+        "gpt-4o-2024-08-06",
+        "deepseek-chat",
+        "qwen-max",
+        "deepseek-reasoner",
+        }:
         tokens_per_message = 3
         tokens_per_name = 1
-        model_max_tokens = 4096*2
+    elif "gpt-3.5-turbo" in model_name:
+        print("Warning: gpt-3.5-turbo may update over time. Returning num tokens assuming gpt-3.5-turbo-0125.")
+        return get_max_tokens(prompt, model_name="gpt-3.5-turbo-0125")
+    elif "gpt-4o-mini" in model_name:
+        print("Warning: gpt-4o-mini may update over time. Returning num tokens assuming gpt-4o-mini-2024-07-18.")
+        return get_max_tokens(prompt, model_name="gpt-4o-mini-2024-07-18")
+    elif "gpt-4o" in model_name:
+        print("Warning: gpt-4o and gpt-4o-mini may update over time. Returning num tokens assuming gpt-4o-2024-08-06.")
+        return get_max_tokens(prompt, model_name="gpt-4o-2024-08-06")
+    elif "gpt-4" in model_name:
+        print("Warning: gpt-4 may update over time. Returning num tokens assuming gpt-4-0613.")
+        return get_max_tokens(prompt, model_name="gpt-4-0613")
     else:
-        raise NotImplementedError(f"""get_max_tokens() is not implemented for model {model_name}""")
+        raise NotImplementedError(
+            f"""num_tokens_from_messages() is not implemented for model {model_name}."""
+        )
+    
     num_tokens = 0
     for message in prompt:
         num_tokens += tokens_per_message
@@ -72,8 +89,7 @@ def get_max_tokens(
             if key == "name":
                 num_tokens += tokens_per_name
     num_tokens += 3  # every reply is primed with <|start|>assistant<|message|>
-    return max(model_max_tokens - num_tokens - 1, 0)
-
+    return num_tokens
 def completion_query(
     model_spec: ModelSpec,
     prompt: Union[OpenAICreatePrompt, OpenAICreateChatPrompt, Prompt],
@@ -127,30 +143,24 @@ def completion_query(
     if model_spec.is_chat:
         result = openai_chat_completion_create_retrying(
             model=model_spec.model,
-            engine=model_spec.engine,
-            api_base=model_spec.api_base,
-            api_key=model_spec.api_key,
             messages=openai_create_prompt,
             **extra_args,
         )
     else:
         result = openai_completion_create_retrying(
             model=model_spec.model,
-            engine=model_spec.engine,
-            api_base=model_spec.api_base,
-            api_key=model_spec.api_key,
             prompt=openai_create_prompt,
             **extra_args,
         )
 
     metadata = {}
     if result:
-        metadata["completion_id"] = result.get("id", None)
-        metadata["model"] = result.get("model", None)
-
+        if result:
+            metadata["completion_id"] = getattr(result, "id", None)
+            metadata["model"] = getattr(result, "model", None)
         if model_spec.is_chat:
-            for choice in result["choices"]:
-                choice["text"] = choice["message"]["content"]
+            for choice in result.choices:
+                choice.text = choice.message.content
 
     return result, openai_create_prompt, metadata
 
@@ -193,9 +203,9 @@ def check_sampled_text(
         temperature=0.0,
         model_spec=model_spec,
     )
-    choice = result["choices"][0]
+    choice = result.choices[0]
 
-    sampled = choice["text"].strip() if model_spec.strip_completion else choice["text"]
+    sampled = choice.text.strip() if model_spec.strip_completion else choice.text
 
     picked = None
     for option in options:
@@ -217,9 +227,9 @@ def check_sampled_text(
         "picked": picked,
     }
     match = picked in expected
-    result["expected"] = expected
-    result["match"] = match
-    result["metadata"] = metadata
+    result.expected = expected
+    result.match = match
+    result.metadata = metadata
     record_sampling(**result)
     record_match(match, expected=expected, picked=picked, sampled=sampled)
     return picked
@@ -263,7 +273,7 @@ def sample_freeform(
         `n_samples` is not None.
     """
     if max_tokens > 0:
-        updated_max_tokens = get_max_tokens(prompt,model_spec)
+        updated_max_tokens = get_max_tokens(prompt,model_spec.name)
         # print(f"{max_tokens} changed to {updated_max_tokens}")
         max_tokens = updated_max_tokens
     response, actual_prompt, metadata = completion_query(
@@ -274,10 +284,9 @@ def sample_freeform(
         stop=stop,
         n=(1 if n_samples is None else n_samples),
         model_spec=model_spec,
-        headers={},
         **kwargs,
     )
-    sampled = [choice["text"] for choice in response["choices"]]
+    sampled = [choice.text for choice in response.choices]
     if n_samples is None:
         sampled = sampled[0]
     record_sampling(prompt=actual_prompt, sampled=sampled, metadata=metadata)
@@ -295,9 +304,9 @@ def sample_freeform(
         def _maybe_top_logprobs(logprobs: Optional[dict]) -> Optional[list[dict[str, float]]]:
             return [dict(x) for x in logprobs["top_logprobs"]] if logprobs is not None else None
 
-        tokens = [_maybe_tokens(choice["logprobs"]) for choice in response["choices"]]
-        logprobs = [_maybe_logprobs(choice["logprobs"]) for choice in response["choices"]]
-        top_logprobs = [_maybe_top_logprobs(choice["logprobs"]) for choice in response["choices"]]
+        tokens = [_maybe_tokens(choice.logprobs) for choice in response.choices]
+        logprobs = [_maybe_logprobs(choice.logprobs) for choice in response.choices]
+        top_logprobs = [_maybe_top_logprobs(choice.logprobs) for choice in response.choices]
         if n_samples is None:
             tokens = tokens[0]
             logprobs = logprobs[0]

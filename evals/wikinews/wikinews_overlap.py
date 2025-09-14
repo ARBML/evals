@@ -57,7 +57,7 @@ class WikiNews(Dataset):
     def getdata(self, max_n=None):
         max_n = max_n or len(self.data)
         return self.data[:max_n]
-    
+
     def stats(self):
         print(f"# Lines: {len(self)}")
         num_words = []
@@ -71,7 +71,7 @@ class WikiNews(Dataset):
         line = strip_tashkeel(self.data[index])
         payload = {"role": "user", "content": f"{self.instruction}:\n{line}"}
         return payload
-    
+
     def __len__(self):
         return len(self.data)
 
@@ -79,13 +79,13 @@ class WikiNews(Dataset):
 if __name__ == "__main__":
 
     API_KEY = os.getenv("OPENAI_API_KEY")
-    openai.organization = "org-6VIsbC1WgU4rx2bWplxNV7gP"
-    openai.api_key = API_KEY
+    # TODO: The 'openai.organization' option isn't read in the client API. You will need to pass it when you instantiate the client, e.g. 'OpenAI(organization="org-6VIsbC1WgU4rx2bWplxNV7gP")'
+    # openai.organization = "org-6VIsbC1WgU4rx2bWplxNV7gP"
 
     if len(sys.argv) >= 2:
         DOMAIN = sys.argv[1]
         print(f"> Domain: {DOMAIN}")
-        
+
     dirpath = f"/Users/bkhmsi/Desktop/WikiNews/{DOMAIN}-overlap"
     usage_path = os.path.join(dirpath, f"WikiNews.{DOMAIN}_temp={TEMPERATURE}.2-20.usage.json")
     preds_path = os.path.join(dirpath, f"WikiNews.{DOMAIN}_temp={TEMPERATURE}.2-20.pred")
@@ -97,15 +97,15 @@ if __name__ == "__main__":
     dataset.stats()
 
     max_gens = len(dataset)
-    
+
     completions, usage = [], []
     if os.path.exists(preds_path):
         completions = read_file(preds_path)
         usage = read_json(usage_path)
-    
+
     assert len(completions) == len(usage)
     start_idx = len(completions)
-    
+
     url = "https://api.openai.com/v1/chat/completions"
     headers = {'Content-type': 'application/json', 'Accept': 'application/json', 'Authorization': f'Bearer {API_KEY}'}
 
@@ -125,7 +125,7 @@ if __name__ == "__main__":
 
         write_file(preds_path, completions)
         write_json(usage_path, usage)
-    
+
 # batch = [dict(zip(batch,t)) for t in zip(*batch.values())]
 # response = openai.ChatCompletion.create(
 #     model=MODEL_NAME,

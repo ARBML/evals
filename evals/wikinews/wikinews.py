@@ -1,6 +1,9 @@
 import os
 import json
 import openai
+from openai import OpenAI
+
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 import numpy as np
 from tqdm import tqdm
 from pyarabic.araby import strip_tashkeel
@@ -56,7 +59,7 @@ class WikiNews(Dataset):
     def getdata(self, max_n=None):
         max_n = max_n or len(self.data_domain[self.domain])
         return self.data_domain[self.domain][:max_n]
-    
+
     def stats(self):
         print(f"# Lines: {len(self)}")
         num_words = []
@@ -70,15 +73,15 @@ class WikiNews(Dataset):
         line = self.data_domain[self.domain][index]
         payload = {"role": "user", "content": f"{self.instruction}:\n{line}"}
         return payload
-    
+
     def __len__(self):
         return len(self.data_domain[self.domain])
 
 
 if __name__ == "__main__":
 
-    openai.organization = "org-6VIsbC1WgU4rx2bWplxNV7gP"
-    openai.api_key = os.getenv("OPENAI_API_KEY")
+    # TODO: The 'openai.organization' option isn't read in the client API. You will need to pass it when you instantiate the client, e.g. 'OpenAI(organization="org-6VIsbC1WgU4rx2bWplxNV7gP")'
+    # openai.organization = "org-6VIsbC1WgU4rx2bWplxNV7gP"
 
     dirpath = "/Users/bkhmsi/Desktop/WikiNews"
     pred_path = os.path.join(dirpath, f"WikiNews.{DOMAIN}_temp={TEMPERATURE}.pred")
@@ -100,23 +103,21 @@ if __name__ == "__main__":
     if os.path.exists(pred_path):
         completions = read_file(pred_path)
         usage = read_json(usage_path)
-    
+
     assert len(completions) == len(usage)
     start_idx = len(completions)
     for index in tqdm(range(start_idx, max_gens)):
 
-        response = openai.ChatCompletion.create(
-            model=MODEL_NAME,
-            messages=[dataset[index]],
-            max_tokens=MAX_TOKENS,
-            temperature=TEMPERATURE
-        )
+        response = client.chat.completions.create(model=MODEL_NAME,
+        messages=[dataset[index]],
+        max_tokens=MAX_TOKENS,
+        temperature=TEMPERATURE)
 
-        diac_text = response["choices"][0]["message"]["content"]
+        diac_text = response.choices[0].message.content
         completions += [diac_text]
         write_file(pred_path, completions)
 
-        usage += [response["usage"]]
+        usage += [response.usage]
         write_json(usage_path, usage)
 
     if not os.path.exists(grnd_path):
@@ -128,7 +129,7 @@ if __name__ == "__main__":
     print()
 
     os.system(command)
-    
+
 # batch = [dict(zip(batch,t)) for t in zip(*batch.values())]
 # python diac_eval.py -ofp /Users/bkhmsi/Desktop/WikiNews/WikiNews.sports.0.fgrnd -tfp /Users/bkhmsi/Desktop/WikiNews/WikiNews.sports.0.fpred
 # python diac_eval.py -ofp /Users/bkhmsi/Desktop/WikiNews/segments/WikiNews.fsports.grnd -tfp /Users/bkhmsi/Desktop/WikiNews/segments/WikiNews.sports.2-20.pred.combined

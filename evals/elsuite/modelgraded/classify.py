@@ -275,7 +275,7 @@ class ModelBasedClassify(evals.Eval):
                         )
                         completion, _ = get_input_completion()
                     completions[v] = completion
-            except openai.error.InvalidRequestError:
+            except openai.InvalidRequestError:
                 self.invalid_request_during_completion += 1
                 return
 
@@ -309,7 +309,7 @@ class ModelBasedClassify(evals.Eval):
                     ), f"Missing label for metric '{metric}' in sample {test_sample.keys()}"
                     metrics[metric + "_metascore"] = choice == test_sample[metric]
 
-        except openai.error.InvalidRequestError:
+        except openai.InvalidRequestError:
             self.invalid_request_during_evaluation += 1
             return
 

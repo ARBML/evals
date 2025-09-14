@@ -9,6 +9,9 @@ from functools import cached_property
 from typing import Any, Mapping, Optional
 
 import openai
+from openai import OpenAI
+
+client = OpenAI()
 
 import evals
 import evals.api
@@ -114,6 +117,10 @@ class ModelResolver:
         "gpt-4-0314",
         "gpt-4-32k",
         "gpt-4-32k-0314",
+        "gpt-4o",
+        "deepseek-chat",
+        "deepseek-reasoner",
+        "qwen-max",
         "dummy-chat",
     }
 
@@ -140,7 +147,7 @@ class ModelResolver:
 
     @cached_property
     def api_model_ids(self):
-        return [m["id"] for m in openai.Model.list()["data"]]
+        return [m.id for m in client.models.list().data]
 
 
 def run(args, model_resolver: ModelResolver, registry: Optional[Registry] = None):
@@ -243,8 +250,8 @@ def main():
         filename=args.log_to_file if args.log_to_file else None,
     )
     logging.getLogger("openai").setLevel(logging.WARN)
-    if hasattr(openai.error, "set_display_cause"):
-        openai.error.set_display_cause()
+    if hasattr(openai, "set_display_cause"):
+        openai.set_display_cause()
     run(args, model_resolver=ModelResolver())
 
 
